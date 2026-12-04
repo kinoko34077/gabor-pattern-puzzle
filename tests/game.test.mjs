@@ -168,14 +168,14 @@ test('no-move search eliminates unrelated cell reads without changing the result
  const before=g.board.map(row=>row.slice());
  let reads=0;
  g.board=g.board.map(row=>new Proxy(row,{get(target,key,receiver){
-   if(typeof key==='string'&&/^\\d+$/.test(key))reads++;
+   if(typeof key==='string'&&/^[0-9]+$/.test(key))reads++;
    return Reflect.get(target,key,receiver);
  }}));
  assert.equal(fullScanPossibleSwap(g),null);
  const oldReads=reads;reads=0;
  assert.equal(g.findPossibleSwap(),null);
  const scopedReads=reads;
- assert.ok(scopedReads<oldReads/4,`cell reads ${oldReads} -> ${scopedReads}`);
+ assert.ok(oldReads>0&&scopedReads>0&&scopedReads<oldReads/4,`cell reads ${oldReads} -> ${scopedReads}`);
  assert.deepEqual(g.board,before);
  console.log(`swap-search cell reads: ${oldReads} -> ${scopedReads}`);
 });
