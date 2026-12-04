@@ -229,28 +229,35 @@ export class Game {
  private inside(p:Point):boolean{return p.x>=0&&p.x<this.cols&&p.y>=0&&p.y<this.rows}
  private exchange(a:Point,b:Point){const tmp=this.board[a.y][a.x];this.board[a.y][a.x]=this.board[b.y][b.x];this.board[b.y][b.x]=tmp}
  private axial(a:Point,b:Point):boolean{return Math.abs(a.x-b.x)+Math.abs(a.y-b.y)===1}
- private matches():Match[]{
+ private matches(points?:readonly Point[]):Match[]{
    const result:Match[]=[];
-   for(let y=0;y<this.rows;y++)for(let x=0;x<this.cols;){
-     const type=this.board[y][x]?.kind??0;let len=1;
-     while(x+len<this.cols&&type!==0&&this.board[y][x+len]?.kind===type)len++;
-     if(len>=3)result.push({type,axis:'x',cells:Array.from({length:len},(_,i)=>({x:x+i,y}))});
-     x+=len;
+   // 交換では端点を通る行・列だけが判定対象。連鎖は従来通り全盤面。
+   for(let y=0;y<this.rows;y++){
+     if(points&&!points.some(p=>p.y===y))continue;
+     for(let x=0;x<this.cols;){
+       const type=this.board[y][x]?.kind??0;let len=1;
+       while(x+len<this.cols&&type!==0&&this.board[y][x+len]?.kind===type)len++;
+       if(len>=3)result.push({type,axis:'x',cells:Array.from({length:len},(_,i)=>({x:x+i,y}))});
+       x+=len;
+     }
    }
-   for(let x=0;x<this.cols;x++)for(let y=0;y<this.rows;){
-     const type=this.board[y][x]?.kind??0;let len=1;
-     while(y+len<this.rows&&type!==0&&this.board[y+len][x]?.kind===type)len++;
-     if(len>=3)result.push({type,axis:'y',cells:Array.from({length:len},(_,i)=>({x,y:y+i}))});
-     y+=len;
+   for(let x=0;x<this.cols;x++){
+     if(points&&!points.some(p=>p.x===x))continue;
+     for(let y=0;y<this.rows;){
+       const type=this.board[y][x]?.kind??0;let len=1;
+       while(y+len<this.rows&&type!==0&&this.board[y+len][x]?.kind===type)len++;
+       if(len>=3)result.push({type,axis:'y',cells:Array.from({length:len},(_,i)=>({x,y:y+i}))});
+       y+=len;
+     }
    }
-   return result;
+   return points?result.filter(m=>m.cells.some(q=>points.some(p=>same(p,q)))):result;
  }
- matchesAt(p:Point):Match[]{return this.matches().filter(m=>m.cells.some(q=>same(p,q)))}
+ matchesAt(p:Point):Match[]{return this.matches([p])}
  findPossibleSwap():[Point,Point]|null{
    for(let y=0;y<this.rows;y++)for(let x=0;x<this.cols;x++){
      const a={x,y};for(const b of [{x:x+1,y},{x,y:y+1}]){
        if(!this.inside(b)||this.at(a)?.kind===this.at(b)?.kind)continue;
-       this.exchange(a,b);const yes=this.matchesAt(a).length+this.matchesAt(b).length>0;
+       this.exchange(a,b);const yes=this.matches([a,b]).length>0;
        this.exchange(a,b);if(yes)return[a,b];
      }
    }
@@ -273,7 +280,7 @@ export class Game {
    cb.motion={from:b,to:a,start:this.now,duration:DESIGN.swapMs};
    this.schedule(DESIGN.swapMs,()=>{
      ca.motion=undefined;cb.motion=undefined;
-     const m=this.matches().filter(group=>group.cells.some(p=>same(p,a)||same(p,b)));
+     const m=this.matches([a,b]);
      if(!m.length){
        this.exchange(a,b);
        ca.motion={from:b,to:a,start:this.now,duration:DESIGN.swapMs};
