@@ -26,3 +26,43 @@ test('Service Workerが配信スコープ外へアクセスせず旧キャッシ
   let activated;listeners.get('activate')({waitUntil:promise=>activated=promise});await activated;
   assert.deepEqual(deleted,['gabor-pattern-puzzle-v0','gabor-pattern-puzzle-v1']);
 });
+
+test('静的資産は現行世代だけを読み、他cacheの同一URLを代用しない',async()=>{
+  const scope='https://demo.github.io/gabor-pattern-puzzle/';
+  const listeners=new Map();
+  const own='gabor-pattern-puzzle-v2';
+  const url=scope+'dist/main.js';
+  const stores=new Map([
+    ['another-app',new Map([[url,'OTHER']])],
+    ['gabor-pattern-puzzle-v1',new Map([[url,'OLD']])],
+    [own,new Map([[url,'CURRENT']])]
+  ]);
+  let offline=false,fetches=0;
+  const caches={match:async(request,options)=>{
+    const names=options?.cacheName?[options.cacheName]:[...stores.keys()];
+    for(const name of names){
+      const value=stores.get(name)?.get(request.url);
+      if(value!==undefined)return new Response(value);
+    }
+  }};
+  const self={registration:{scope},location:{origin:'https://demo.github.io'},addEventListener:(name,cb)=>listeners.set(name,cb)};
+  vm.runInNewContext(script,{self,caches,URL,Response,fetch:async()=>{
+    fetches++;
+    if(offline)throw Error('offline');
+    return new Response('NETWORK');
+  }});
+  const request={method:'GET',mode:'cors',url};
+  function load(){
+    let response;
+    listeners.get('fetch')({request,respondWith:value=>response=value});
+    return response;
+  }
+  assert.equal(await (await load()).text(),'CURRENT');
+  assert.equal(fetches,0);
+  stores.get(own).delete(url);
+  assert.equal(await (await load()).text(),'NETWORK');
+  assert.equal(fetches,1);
+  offline=true;
+  await assert.rejects(load(),/offline/);
+  assert.equal(fetches,2);
+});
