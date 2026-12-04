@@ -129,3 +129,53 @@ test('REQ-VISUAL-002: 長い待機後に開始しても渦巻き演出が最初�
  assert.notEqual(g.board[0][0].angle,before);
  assert.ok(new Set(g.board.flat().map(c=>Math.round(c.angle))).size>4);
 });
+
+// 旧実装の全盤面走査と端点フィルターを比較基準にする。
+const through=(groups,p)=>groups.filter(m=>m.cells.some(q=>q.x===p.x&&q.y===p.y));
+function fullScanPossibleSwap(g){
+ for(let y=0;y<g.rows;y++)for(let x=0;x<g.cols;x++){
+   const a={x,y};
+   for(const b of [{x:x+1,y},{x,y:y+1}]){
+     if(!g.inside(b)||g.at(a)?.kind===g.at(b)?.kind)continue;
+     g.exchange(a,b);
+     const yes=through(g.matches(),a).length+through(g.matches(),b).length>0;
+     g.exchange(a,b);
+     if(yes)return [a,b];
+   }
+ }
+ return null;
+}
+test('scoped match scans preserve full-scan results and first swap, including existing matches and null cells',()=>{
+ for(let seed=1;seed<=64;seed++){
+   const random=seeded(seed),g=new Game({},random);
+   g.loadBoard(Array.from({length:g.rows},()=>Array.from({length:g.cols},()=>1+Math.floor(random()*5))));
+   if(seed%3===0)g.board[1][1]=null;
+   const groups=g.matches(),before=g.board.map(row=>row.slice());
+   for(let y=0;y<g.rows;y++)for(let x=0;x<g.cols;x++){
+     const p={x,y};assert.deepEqual(g.matchesAt(p),through(groups,p));
+   }
+   for(const p of [{x:-1,y:0},{x:0,y:g.rows},{x:0.5,y:1}]){
+     assert.deepEqual(g.matchesAt(p),[]);
+   }
+   assert.deepEqual(g.findPossibleSwap(),fullScanPossibleSwap(g));
+   assert.deepEqual(g.board,before);
+   for(let y=0;y<g.rows;y++)for(let x=0;x<g.cols;x++)assert.equal(g.board[y][x],before[y][x]);
+ }
+});
+test('no-move search eliminates unrelated cell reads without changing the result',()=>{
+ const g=new Game({rows:16},seeded(3));
+ g.loadBoard(Array.from({length:g.rows},(_,y)=>Array.from({length:g.cols},(_,x)=>(x+2*y)%5+1)));
+ const before=g.board.map(row=>row.slice());
+ let reads=0;
+ g.board=g.board.map(row=>new Proxy(row,{get(target,key,receiver){
+   if(typeof key==='string'&&/^\\d+$/.test(key))reads++;
+   return Reflect.get(target,key,receiver);
+ }}));
+ assert.equal(fullScanPossibleSwap(g),null);
+ const oldReads=reads;reads=0;
+ assert.equal(g.findPossibleSwap(),null);
+ const scopedReads=reads;
+ assert.ok(scopedReads<oldReads/4,`cell reads ${oldReads} -> ${scopedReads}`);
+ assert.deepEqual(g.board,before);
+ console.log(`swap-search cell reads: ${oldReads} -> ${scopedReads}`);
+});
