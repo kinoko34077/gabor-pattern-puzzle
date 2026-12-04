@@ -38,7 +38,7 @@ self.addEventListener('fetch', event => {
     })());
   } else {
     event.respondWith((async () => {
-      const cached = await caches.match(event.request);
+      const cached = await caches.match(event.request, {cacheName: CACHE});
       if (cached) return cached;
       const fresh = await fetch(event.request);
       return fresh;
