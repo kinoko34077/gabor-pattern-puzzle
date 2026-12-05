@@ -4,7 +4,7 @@ const CORE = [
   './', './index.html', './manifest.webmanifest',
   './dist/gabor.js', './dist/palette.js', './dist/layout.js', './dist/game.js', './dist/render.js',
   './dist/viewport.js', './dist/settings.js', './dist/main.js',
-  './icons/icon-192.png', './icons/icon-512.png',
+  './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
   './icons/maskable-192.png', './icons/maskable-512.png'
 ];
 const url = rel => new URL(rel, self.registration.scope).href;

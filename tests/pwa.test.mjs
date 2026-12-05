@@ -19,6 +19,11 @@ test('PWAの設定・スコープ・オフライン構成が自己完結する',
   assert.ok(sw.includes('self.registration.scope'));
   const html=read('index.html');
   assert.ok(html.includes('manifest.webmanifest'));
+  assert.ok(html.includes('rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png"'));
+  const touch=fs.readFileSync(path.join(root,'icons/apple-touch-icon.png'));
+  assert.equal(touch.readUInt32BE(16),180);
+  assert.equal(touch.readUInt32BE(20),180);
+  assert.ok(sw.includes('./icons/apple-touch-icon.png'));
   assert.ok(html.includes('<title>ガボールパターンパズル</title>'));
   assert.match(html,/serviceWorker\.register\(\s*'\.\/service-worker\.js'\s*,\s*\{\s*scope\s*:\s*'\.\/'\s*\}\s*\)/);
   assert.ok(html.includes('src="./dist/main.js"'));
