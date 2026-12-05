@@ -1,5 +1,5 @@
 /* オフライン配信用ファイル。現在のインストール先の配信スコープに限定する。 */
-const CACHE = 'gabor-pattern-puzzle-v2';
+const CACHE = 'gabor-pattern-puzzle-v3';
 const CORE = [
   './', './index.html', './manifest.webmanifest',
   './dist/gabor.js', './dist/palette.js', './dist/layout.js', './dist/game.js', './dist/render.js',
