@@ -5,6 +5,7 @@ const TAU=Math.PI*2;
 const clamp=(n:number,l=0,h=1)=>Math.min(h,Math.max(l,n));
 const ease=(t:number)=>{const x=clamp(t);return x*x*(3-2*x)};
 type PatchTexture={base:HTMLCanvasElement;soft:HTMLCanvasElement};
+type FrameAppearance={tint:ColorSpec;tex:PatchTexture;blur:number;hintTex:PatchTexture|null};
 
 /** 画面全体に描画し、物理ピクセル密度の上限でメモリ消費を抑える。 */
 export class Renderer {
@@ -64,6 +65,8 @@ export class Renderer {
    const family:PatchFamily=game.mode==='binary'?'binary':game.family;
    const hintElapsed=game.hintTintStart===null?Infinity:(game.now-game.hintTintStart)/1000;
    const hintBlend=hintElapsed<0?0:hintElapsed<.5?hintElapsed/.5:hintElapsed<4.5?1-(hintElapsed-.5)/4:0;
+   // All cells of a kind share these values during this synchronous frame.
+   const appearances=new Map<number,FrameAppearance>();
    for(let y=0;y<game.rows;y++)for(let x=0;x<game.cols;x++){
      const cell=game.board[y]?.[x];if(!cell)continue;
      const point=this.offset(cell,{x,y},game.now);
@@ -76,12 +79,18 @@ export class Renderer {
      }
      const wx=cell.special==='horizontal'?1.5:cell.special==='vertical'?.8:cell.special==='checker'?1.5:cell.special==='bomb'?.6:1;
      const wy=cell.special==='vertical'?1.5:cell.special==='horizontal'?.8:cell.special==='checker'?1.5:cell.special==='bomb'?.6:1;
-     const tint=game.kindColor(cell.kind);
-     const tex=this.texture(cell.kind,family,tint);
+     let appearance=appearances.get(cell.kind);
+     if(!appearance){
+       const tint=game.kindColor(cell.kind);
+       const tex=this.texture(cell.kind,family,tint);
+       // visualNowは待機中・設定中・明示停止中も進み、輪郭が実際に変化する。
+       const blur=.22+.7*(.5+.5*Math.sin(game.visualNow/1250+cell.kind*.7));
+       const hintTex=hintBlend>0?this.texture(cell.kind,family,{r:255,g:242,b:173,a:255}):null;
+       appearance={tint,tex,blur,hintTex};
+       appearances.set(cell.kind,appearance);
+     }
+     const {tint,tex,blur,hintTex}=appearance;
      const x0=game.originX+(point.x+.5)*base,y0=game.originY+(point.y+.5)*base;
-     // visualNowは待機中・設定中・明示停止中も進み、輪郭が実際に変化する。
-     const blur=.22+.7*(.5+.5*Math.sin(game.visualNow/1250+cell.kind*.7));
-     const hintTex=hintBlend>0?this.texture(cell.kind,family,{r:255,g:242,b:173,a:255}):null;
      if(game.mode==='stereo'){ctx.save();ctx.beginPath();ctx.rect(0,0,game.halfWidth,game.height);ctx.clip()}
      this.drawPatch(tex,x0,y0,base*scale*stereoShrink*wx,base*scale*stereoShrink*wy,cell.angle,tint.a/255,blur);
      if(hintTex)this.drawPatch(hintTex,x0,y0,base*scale*stereoShrink*wx,base*scale*stereoShrink*wy,cell.angle,hintBlend,blur);
