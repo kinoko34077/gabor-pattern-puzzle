@@ -59,6 +59,8 @@ export function saveGame(game:Game):void {
 export interface Event { kind:'swap'|'match'|'fall'|'reset'|'gameover'|'hint'; time:number;value?:number; }
 
 /** 盤面座標は上から下へ数え、描画スケールには依存しない。 */
+const MATCH_LENGTH=3;
+
 export class Game {
  width:number=DESIGN.width;
  height:number=DESIGN.height;
@@ -237,7 +239,7 @@ export class Game {
      for(let x=0;x<this.cols;){
        const type=this.board[y][x]?.kind??0;let len=1;
        while(x+len<this.cols&&type!==0&&this.board[y][x+len]?.kind===type)len++;
-       if(len>=3)result.push({type,axis:'x',cells:Array.from({length:len},(_,i)=>({x:x+i,y}))});
+       if(len>=MATCH_LENGTH)result.push({type,axis:'x',cells:Array.from({length:len},(_,i)=>({x:x+i,y}))});
        x+=len;
      }
    }
@@ -246,18 +248,34 @@ export class Game {
      for(let y=0;y<this.rows;){
        const type=this.board[y][x]?.kind??0;let len=1;
        while(y+len<this.rows&&type!==0&&this.board[y+len][x]?.kind===type)len++;
-       if(len>=3)result.push({type,axis:'y',cells:Array.from({length:len},(_,i)=>({x,y:y+i}))});
+       if(len>=MATCH_LENGTH)result.push({type,axis:'y',cells:Array.from({length:len},(_,i)=>({x,y:y+i}))});
        y+=len;
      }
    }
    return points?result.filter(m=>m.cells.some(q=>points.some(p=>same(p,q)))):result;
  }
  matchesAt(p:Point):Match[]{return this.matches([p])}
+ /** 候補確認では成立の有無だけが必要。端点から必要な長さまで調べる。 */
+ private hasMatchAt(p:Point):boolean {
+   const type=this.at(p)?.kind??0;
+   if(type===0)return false;
+   for(let axis=0;axis<2;axis++){
+     const dx=1-axis,dy=axis;let len=1;
+     for(let direction=-1;direction<=1;direction+=2){
+       for(let step=1;step<MATCH_LENGTH;step++){
+         const x=p.x+dx*direction*step,y=p.y+dy*direction*step;
+         if(x<0||x>=this.cols||y<0||y>=this.rows||this.board[y][x]?.kind!==type)break;
+         if(++len>=MATCH_LENGTH)return true;
+       }
+     }
+   }
+   return false;
+ }
  findPossibleSwap():[Point,Point]|null{
    for(let y=0;y<this.rows;y++)for(let x=0;x<this.cols;x++){
      const a={x,y};for(const b of [{x:x+1,y},{x,y:y+1}]){
        if(!this.inside(b)||this.at(a)?.kind===this.at(b)?.kind)continue;
-       this.exchange(a,b);const yes=this.matches([a,b]).length>0;
+       this.exchange(a,b);const yes=this.hasMatchAt(a)||this.hasMatchAt(b);
        this.exchange(a,b);if(yes)return[a,b];
      }
    }
