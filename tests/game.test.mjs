@@ -179,3 +179,57 @@ test('no-move search eliminates unrelated cell reads without changing the result
  assert.deepEqual(g.board,before);
  console.log(`swap-search cell reads: ${oldReads} -> ${scopedReads}`);
 });
+
+function scopedPossibleSwap(g){
+ for(let y=0;y<g.rows;y++)for(let x=0;x<g.cols;x++){
+   const a={x,y};for(const b of [{x:x+1,y},{x,y:y+1}]){
+     if(!g.inside(b)||g.at(a)?.kind===g.at(b)?.kind)continue;
+     g.exchange(a,b);const yes=g.matches([a,b]).length>0;g.exchange(a,b);
+     if(yes)return [a,b];
+   }
+ }
+ return null;
+}
+test('boolean candidate detection matches scoped groups for every adjacent swap',()=>{
+ let checked=0;
+ for(let seed=1;seed<=64;seed++){
+   const random=seeded(seed),g=new Game({},random);
+   g.loadBoard(Array.from({length:g.rows},()=>Array.from({length:g.cols},()=>1+Math.floor(random()*5))));
+   if(seed%3===0)g.board[1][1]=null;
+   if(seed%5===0)for(let x=0;x<5;x++)g.board[0][x].kind=1;
+   const before=g.board.map(row=>row.slice());
+   for(let y=0;y<g.rows;y++)for(let x=0;x<g.cols;x++){
+     const a={x,y};
+     for(const b of [{x:x+1,y},{x,y:y+1}]){
+       if(!g.inside(b))continue;
+       g.exchange(a,b);
+       assert.equal(g.hasMatchAt(a),g.matchesAt(a).length>0);
+       assert.equal(g.hasMatchAt(b),g.matchesAt(b).length>0);
+       assert.equal(g.hasMatchAt(a)||g.hasMatchAt(b),g.matches([a,b]).length>0);
+       g.exchange(a,b);checked++;
+     }
+   }
+   assert.deepEqual(g.findPossibleSwap(),scopedPossibleSwap(g));
+   for(let y=0;y<g.rows;y++)for(let x=0;x<g.cols;x++)assert.equal(g.board[y][x],before[y][x]);
+ }
+ assert.equal(checked,5952);
+});
+test('candidate search skips match-group construction and bounds local cell reads',()=>{
+ const g=new Game({rows:16},seeded(3));
+ g.loadBoard(Array.from({length:g.rows},(_,y)=>Array.from({length:g.cols},(_,x)=>(x+2*y)%5+1)));
+ const before=g.board.map(row=>row.slice());
+ let reads=0;
+ g.board=g.board.map(row=>new Proxy(row,{get(target,key,receiver){
+   if(typeof key==='string'&&/^[0-9]+$/.test(key))reads++;
+   return Reflect.get(target,key,receiver);
+ }}));
+ assert.equal(scopedPossibleSwap(g),null);
+ const oldReads=reads;reads=0;
+ const matches=g.matches;
+ g.matches=()=>{throw new Error('candidate search must not construct match groups')};
+ try{assert.equal(g.findPossibleSwap(),null)}finally{g.matches=matches}
+ const newReads=reads;
+ assert.ok(newReads>0&&newReads<oldReads/2,`candidate reads ${oldReads} -> ${newReads}`);
+ for(let y=0;y<g.rows;y++)for(let x=0;x<g.cols;x++)assert.equal(g.board[y][x],before[y][x]);
+ console.log(`boolean swap-search cell reads: ${oldReads} -> ${newReads}`);
+});
